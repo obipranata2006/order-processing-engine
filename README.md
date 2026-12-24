@@ -1,315 +1,91 @@
-# Order Processing Engine (DevOps Seed Project)
+# Order Processing Engine
 
-[![Node.js](https://img.shields.io/badge/Node.js-v24_LTS-green.svg)](https://nodejs.org/)
-[![Architecture](https://img.shields.io/badge/Architecture-Multi--Tier_%26_Multi--Process-blue.svg)](#architecture)
-[![Coverage](https://img.shields.io/badge/Coverage-≥75%25-brightgreen.svg)](#testing--code-coverage)
-[![Observability](https://img.shields.io/badge/Observability-Prometheus_%2B_Pino-orange.svg)](#observability--metrics)
+| Identitas | |
+|---|---|
+| Nama | Obi Pranata |
+| NIM | [42430003] |
+| Universitas | Undiknas |
+| Mata Kuliah | DevOps, Pertemuan 14 (Praktikum Individu) |
+| GitHub | [obipranata2006](https://github.com/obipranata2006) |
 
-**Order Processing Engine** adalah aplikasi acuan (_Seed Project_) berstandar _production-grade_ untuk praktikum mata kuliah DevOps (Semester 5). Aplikasi ini dirancang sebagai target nyata untuk rekayasa infrastruktur, kontainerisasi, automasi CI/CD, DevSecOps, Infrastructure as Code (IaC), dan Observabilitas modern.
+Praktikum DevOps Pertemuan 14: integrasi pipeline CI, DevSecOps, Docker Compose, dan monitoring pada aplikasi pemrosesan pesanan (Express, PostgreSQL, Redis/BullMQ).
 
-Aplikasi ini menggunakan arsitektur **Multi-Tier & Multi-Process** dengan pemisahan tegas antara **Frontend SPA Dashboard** dan **Backend API & Background Worker**.
+## Struktur Proyek
 
----
+| Folder | Isi |
+|---|---|
+| `backend/` | API Express, worker, dan unit/integration test |
+| `frontend/` | Dashboard SPA (Vite) |
+| `deployments/` | `docker-compose.yml` |
+| `monitoring/` | Konfigurasi Prometheus, Alertmanager, Grafana |
+| `.github/workflows/` | CI Gate dan DevSecOps Gate |
+| `docs/evidence/` | Bukti pengujian |
 
-## 1. Arsitektur Sistem
-
-```
-                              ┌────────────────────────┐
-                              │  Frontend Dashboard    │
-                              │  (Vite SPA, Port 5173) │
-                              └───────────┬────────────┘
-                                          │ HTTP / JSON
-                                          ▼
-                              ┌────────────────────────┐
-                              │    Backend API Server  │
-                              │  (Express, Port 3000)  │
-                              └─────┬────────────┬─────┘
-                                    │            │
-                     Jobs Enqueued  │            │ Relational Data
-                     (BullMQ)       │            │
-                                    ▼            ▼
-                           ┌─────────────┐  ┌──────────────┐
-                           │    Redis    │  │  PostgreSQL  │
-                           │  (Port 6379)│  │ (Port 5432)  │
-                           └──────┬──────┘  └──────┬───────┘
-                                  │                │
-                        Job Deq.  │                │ State Updates
-                                  ▼                │
-                           ┌─────────────┐         │
-                           │ Background  │─────────┘
-                           │   Worker    │
-                           │ (Proc 2)    │
-                           └─────────────┘
-```
-
-### Komponen & Multi-Process Model
-
-1. **Frontend Tier (`frontend/`)**:
-   - Single Page Application (SPA) berbasis Vanilla JavaScript dan Vite.
-   - Menyediakan dashboard operasional, formulir transaksi pemesanan, inspeksi _audit trail_ event, serta _Chaos & SRE Console_.
-   - Port default: `5173` (dilengkapi _reverse-proxy_ ke backend).
-
-2. **Backend API Server (`backend/src/server.js`)**:
-   - Proses HTTP berbasis Node.js LTS v24 dan Express.
-   - Menangani validasi payload (Joi), _idempotent database transactions_, structured JSON logging dengan `x-request-id` (`pino` & `pino-http`), serta mengekspor metrik Prometheus.
-   - Port default: `3000`.
-
-3. **Background Worker (`backend/src/worker.js`)**:
-   - Proses terpisah (_standalone background consumer_) berbasis BullMQ.
-   - Mengambil pekerjaan dari Redis, mengeksekusi pemrosesan pembayaran & validasi inventaris, memperbarui status pesanan, dan mencatat _audit trail_ ke PostgreSQL.
-
-4. **PostgreSQL 16+**:
-   - Menyimpan entitas relasional tabel `orders` dan riwayat status tabel `order_events`.
-
-5. **Redis 7+**:
-   - Berfungsi sebagai antrean pesan (_message broker_) persisten untuk BullMQ.
-
----
-
-## 2. Struktur Direktori Monorepo
-
-```
-seed-project-devops/
-├── .env.example                        # Template environment variables
-├── .gitignore                          # Standard git ignore rules
-├── package.json                        # Root orchestrator scripts
-├── README.md                           # Dokumentasi teknis lengkap
-│
-├── backend/                            # Backend Service (API + Worker)
-│   ├── package.json                    # Backend dependencies & scripts
-│   ├── vitest.config.js                # Konfigurasi pengujian & target coverage (≥75%)
-│   ├── src/
-│   │   ├── app.js                      # Express App factory
-│   │   ├── server.js                   # Entry point HTTP API Server
-│   │   ├── worker.js                   # Entry point BullMQ Background Worker
-│   │   ├── config/                     # Konfigurasi berbasis 12-Factor App
-│   │   │   └── index.js
-│   │   ├── db/                         # PostgreSQL Migrations & Runner
-│   │   │   ├── migrate.js
-│   │   │   └── migrations/
-│   │   │       ├── 001_create_orders_table.sql
-│   │   │       └── 002_create_order_events_table.sql
-│   │   ├── infra/                      # Driver & Connection Pools
-│   │   │   ├── database.js             # pg.Pool & health probe
-│   │   │   ├── redis.js                # ioredis client & health probe
-│   │   │   ├── queue.js                # BullMQ queue & worker factory
-│   │   │   └── logger.js               # Pino structured JSON logger
-│   │   ├── middleware/                 # Middleware Express
-│   │   │   ├── request-id.js           # X-Request-ID & pino-http tracing
-│   │   │   ├── metrics.middleware.js   # HTTP request duration histogram
-│   │   │   └── error-handler.js        # Centralized structured error handler
-│   │   ├── routes/                     # Router API
-│   │   │   ├── health.routes.js        # /healthz/live & /healthz/ready
-│   │   │   ├── diagnostics.routes.js   # /api/v1/diagnostics (Chaos)
-│   │   │   └── order.routes.js         # /api/v1/orders
-│   │   ├── services/                   # Lapisan Logika Bisnis
-│   │   │   ├── order.service.js        # Validasi, kalkulasi tax 11%, CRUD DB
-│   │   │   └── order-processor.service.js # Pemrosesan background job & state transitions
-│   │   └── telemetry/                  # Instrumentasi Prometheus
-│   │       └── metrics.js              # Custom Histograms, Counters, & Gauges
-│   └── tests/                          # Test Suites (≥75% coverage)
-│       ├── helpers/
-│       │   └── mocks.js
-│       ├── unit/
-│       │   ├── config.test.js
-│       │   ├── order.service.test.js
-│       │   └── order-processor.service.test.js
-│       └── integration/
-│           ├── health.api.test.js
-│           ├── diagnostics.api.test.js
-│           └── orders.api.test.js
-│
-└── frontend/                           # Frontend Service (Vite SPA)
-    ├── package.json                    # Frontend dependencies & scripts
-    ├── vite.config.js                  # Konfigurasi Vite & Dev API Proxy
-    ├── index.html                      # Single page entry point
-    ├── src/
-    │   ├── main.js                     # Client-side routing
-    │   ├── style.css                   # Dark theme design system
-    │   ├── api.js                      # REST API client
-    │   ├── components/                 # UI components
-    │   │   ├── navbar.js
-    │   │   └── toast.js
-    │   └── pages/                      # Page views
-    │       ├── dashboard.js            # Telemetry & status dashboard
-    │       ├── orders.js               # Order creation & audit timeline
-    │       └── diagnostics.js          # SRE Chaos engineering panel
-    └── tests/
-        └── api.test.js                 # Frontend API client tests
-```
-
----
-
-## 3. Prasyarat Sistem
-
-- **Node.js**: LTS v24.x atau lebih baru (`node --version`)
-- **NPM**: v10.x atau lebih baru (`npm --version`)
-- **PostgreSQL**: v16+ (lokal atau remote instance)
-- **Redis**: v7+ (lokal atau remote instance)
-
----
-
-## 4. Panduan Menjalankan Aplikasi
-
-### Langkah 1: Instalasi Dependensi
-
-Jalankan perintah ini di direktori root untuk menginstal dependensi backend dan frontend:
+## Menjalankan
 
 ```bash
-npm run install:all
+docker compose -f deployments/docker-compose.yml up -d --build
+curl -i http://localhost:3000/healthz/ready
 ```
 
-### Langkah 2: Konfigurasi Variabel Lingkungan
+| Layanan | Alamat |
+|---|---|
+| API | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| Alertmanager | http://localhost:9093 |
+| Grafana (lokal: `admin`/`admin`) | http://localhost:3001 |
 
-Salin template `.env.example` ke `.env`:
+## Pipeline
+
+- **CI Gate**: menjalankan `npm run test:coverage` pada PR dan push ke `main`.
+- **DevSecOps Gate**: pemindaian rahasia dengan Gitleaks dan `npm audit` pada PR (hasil audit belum memblokir merge).
+- **Rilis**: tag `v1.0.0` (awal) dan `v1.1.0`.
+
+## Bukti Pengujian
+
+### 1. Pipeline Hijau
+
+![Pipeline hijau](docs/evidence/01-pipeline-green.png)
+
+Pull Request #1, *ci(workflows): add CI and DevSecOps gates for flash sale PR*, menggabungkan cabang `feat/flash-sale-readiness` ke `main`. Kedua pemeriksaan lulus dan tidak ada konflik:
+
+- `CI Gate / backend-ci` selesai dalam 13 detik. Job ini memasang dependensi lalu menjalankan test beserta coverage.
+- `DevSecOps Gate / secrets-and-deps` selesai dalam 10 detik. Job ini memindai kebocoran rahasia dan mengaudit dependensi.
+
+Pemeriksaan otomatis ini membantu mencegah kode bermasalah masuk ke `main`.
+
+### 2. Target Prometheus UP
+
+![Prometheus targets](docs/evidence/02-prometheus-up.png)
+
+Halaman *Target health* menunjukkan dua target aktif (1/1 up):
+
+- `order-api` di `http://order-api:3000/metrics`, yaitu metrik aplikasi.
+- `prometheus` di `http://localhost:9090/metrics`, yaitu metrik Prometheus sendiri.
+
+Status UP berarti Prometheus berhasil mengambil metrik dari target, dengan interval 5 detik.
+
+### 3. Grafik Lonjakan di Grafana
+
+![Grafana spike](docs/evidence/03-grafana-spike.png)
+
+Grafana Explore dengan sumber data Prometheus menampilkan metrik `order-api`. Nilai dasarnya sekitar 0,005, lalu naik ke sekitar 0,033 (sekitar pukul 09.44) dan memuncak di sekitar 0,08 (sekitar pukul 09.46), kemudian kembali ke nilai dasar. Lonjakan ini menunjukkan perubahan beban pada API dapat terpantau.
+
+### 4. Alert FIRING
+
+![Alert firing](docs/evidence/04-alert-firing.png)
+
+Halaman *Alerts* Prometheus menunjukkan alert `OrderApiDown` pada grup `order-engine-alerts` berstatus FIRING. Aturannya `up{job="order-api"} == 0` selama 10 detik dengan tingkat `critical`, artinya Prometheus tidak dapat menjangkau `order-api`. Langkah pemeriksaan awal:
 
 ```bash
-cp .env.example .env
+docker compose -f deployments/docker-compose.yml ps
+docker compose -f deployments/docker-compose.yml logs order-api
 ```
 
-Sesuaikan konfigurasi koneksi PostgreSQL dan Redis jika diperlukan:
+## Belum Tersedia
 
-```env
-DATABASE_URL=postgresql://devops_user:devops_pass@localhost:5432/order_processing
-REDIS_URL=redis://localhost:6379
-```
-
-### Langkah 3: Menjalankan Migrasi Database
-
-Jalankan migrasi skema tabel PostgreSQL (`orders`, `order_events`, `schema_migrations`):
-
-```bash
-cd backend
-npm run db:migrate
-cd ..
-```
-
-### Langkah 4: Menjalankan Komponen Aplikasi (Multi-Process)
-
-Buka 3 tab terminal berbeda:
-
-**Terminal 1: Menjalankan Backend HTTP API Server (Port 3000)**
-
-```bash
-npm run dev:backend
-```
-
-**Terminal 2: Menjalankan Background Worker (BullMQ Consumer)**
-
-```bash
-npm run dev:worker
-```
-
-**Terminal 3: Menjalankan Frontend Dev Server (Port 5173)**
-
-```bash
-npm run dev:frontend
-```
-
-Buka peramban di `http://localhost:5173` untuk mengakses **Order Processing Engine Dashboard**.
-
----
-
-## 5. Pengujian Otomatis & Code Coverage
-
-Proyek ini dilengkapi pengujian unit dan integrasi dengan **Vitest** dan **Supertest** menggunakan driver _mocks_ terisolasi untuk PostgreSQL dan Redis.
-
-### Menjalankan Seluruh Pengujian
-
-```bash
-npm test
-```
-
-### Memeriksa Laporan Code Coverage (Target: ≥ 75%)
-
-```bash
-npm run test:coverage
-```
-
-_Laporan coverage lengkap dalam format text, JSON, dan HTML akan dihasilkan di direktori `backend/coverage/index.html`._
-
----
-
-## 6. Observabilitas, Probes & Telemetri
-
-### Production Health Probes
-
-Aplikasi mengimplementasikan endpoint liveness & readiness standar Kubernetes:
-
-| Endpoint         | Method | Fungsi & Evaluasi                                                                         | Expected Status                                                                 |
-| ---------------- | ------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `/healthz/live`  | `GET`  | Memastikan event loop Node.js responsif dan melaporkan penggunaan memori heap V8 & uptime | `200 OK`                                                                        |
-| `/healthz/ready` | `GET`  | Memeriksa ketersediaan aktif (_ping_) ke pool PostgreSQL dan koneksi Redis                | `200 OK` (jika keduanya UP)<br>`503 Service Unavailable` (jika salah satu DOWN) |
-
-### Structured JSON Logging (Pino)
-
-Setiap permintaan HTTP menyertakan header `x-request-id` (diteruskan dari klien atau di-generate otomatis via UUIDv4). Baris log dicetak dalam format JSON standar cloud-native untuk diagregasi dengan Grafana Loki, Fluentbit, atau ELK Stack:
-
-```json
-{
-  "level": "info",
-  "time": "2026-09-09T08:30:00.000Z",
-  "service": "order-processing-engine",
-  "env": "development",
-  "reqId": "c3d5e2a1-8d2b-4b1f-998f-4f24ef789012",
-  "msg": "POST /api/v1/orders completed with status 201"
-}
-```
-
-### Prometheus Metrics (`GET /metrics`)
-
-Tersedia metrik bawaan Node.js (V8 heap, GC, event loop lag, CPU) dan metrik bisnis kustom:
-
-- `ope_http_request_duration_seconds`: Histogram durasi HTTP request berdasarkan method, route, dan status_code.
-- `ope_orders_created_total`: Counter total order yang berhasil dibuat berdasarkan status.
-- `ope_order_processing_duration_seconds`: Histogram durasi pemrosesan order pada background worker.
-- `ope_queue_active_jobs`: Gauge jumlah pekerjaan aktif di antrean Redis.
-
----
-
-## 7. Chaos & Incident Injection Endpoints (SRE Lab)
-
-Router `/api/v1/diagnostics` dirancang khusus untuk menguji alert rule Prometheus, dashboard Grafana, dan mekanisme pemulihan otomatis (Docker restart / Kubernetes liveness failure):
-
-1. **CPU Stress Test**:
-
-   ```bash
-   curl -X POST http://localhost:3000/api/v1/diagnostics/cpu-stress \
-     -H "Content-Type: application/json" \
-     -d '{"durationMs": 3000}'
-   ```
-
-   _Mengunci CPU dengan loop kalkulasi SHA-256 intensif untuk menguji alert lonjakan CPU._
-
-2. **Memory Leak Simulation**:
-
-   ```bash
-   curl -X POST http://localhost:3000/api/v1/diagnostics/memory-leak \
-     -H "Content-Type: application/json" \
-     -d '{"sizeMb": 50}'
-   ```
-
-   _Mengalokasikan array string global tanpa henti untuk memicu lonjakan heap V8 dan menguji OOMKill._
-
-3. **Process Crash**:
-   ```bash
-   curl -X POST http://localhost:3000/api/v1/diagnostics/crash
-   ```
-   _Mengeksekusi `process.exit(1)` seketika untuk memvalidasi Docker restart policy (`--restart unless-stopped`) atau Kubernetes crash-loop-backoff._
-
----
-
-## 8. Ringkasan API Endpoints
-
-| Method | Endpoint                          | Keterangan                                               |
-| ------ | --------------------------------- | -------------------------------------------------------- |
-| `GET`  | `/healthz/live`                   | Liveness probe Node.js                                   |
-| `GET`  | `/healthz/ready`                  | Readiness probe (PostgreSQL & Redis check)               |
-| `GET`  | `/metrics`                        | Prometheus metrics endpoint                              |
-| `POST` | `/api/v1/orders`                  | Membuat transaksi order baru                             |
-| `GET`  | `/api/v1/orders`                  | Mengambil daftar order dengan pagination & filter status |
-| `GET`  | `/api/v1/orders/:id`              | Mengambil detail order berdasarkan UUID                  |
-| `GET`  | `/api/v1/orders/:id/events`       | Mengambil audit trail / riwayat status order             |
-| `POST` | `/api/v1/diagnostics/cpu-stress`  | Pemicu lonjakan CPU                                      |
-| `POST` | `/api/v1/diagnostics/memory-leak` | Pemicu kebocoran memori heap V8                          |
-| `POST` | `/api/v1/diagnostics/crash`       | Pemicu crash proses seketika                             |
+- Workflow CD (`cd.yml`), Terraform, dan Ansible
+- `RUNBOOK.md` beserta data MTTD/MTTR
+- Service worker dan frontend di Docker Compose
+- Target `cadvisor` dan `node-exporter`
+- Notifikasi alert ke Discord/Telegram
