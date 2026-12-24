@@ -1,0 +1,19 @@
+name: DevSecOps Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  secrets-and-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: npm audit (backend)
+        working-directory: backend
+        run: npm audit --audit-level=critical || true
