@@ -1,0 +1,10 @@
+groups:
+  - name: order-engine-alerts
+    rules:
+      - alert: OrderApiDown
+        expr: up{job="order-api"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "order-api target is DOWN"
