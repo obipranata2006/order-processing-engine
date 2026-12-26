@@ -1,5 +1,7 @@
 route:
-  receiver: "default"
-
+  receiver: discord
+  group_wait: 5s
 receivers:
-  - name: "default"
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/discord_webhook.txt

@@ -1,10 +1,18 @@
 groups:
   - name: order-engine-alerts
     rules:
-      - alert: OrderApiDown
+      - alert: ApiServiceDown
         expr: up{job="order-api"} == 0
-        for: 10s
-        labels:
-          severity: critical
-        annotations:
-          summary: "order-api target is DOWN"
+        for: 30s
+        labels: { severity: critical }
+        annotations: { summary: "order-api tidak terjangkau" }
+      - alert: HighCpuUtilization
+        expr: rate(ope_process_cpu_seconds_total{job="order-api"}[1m]) * 100 > 80
+        for: 15s
+        labels: { severity: warning }
+        annotations: { summary: "CPU order-api di atas 80%" }
+      - alert: HighMemoryHeap
+        expr: ope_nodejs_heap_size_used_bytes{job="order-api"} > 850 * 1024 * 1024
+        for: 30s
+        labels: { severity: warning }
+        annotations: { summary: "Heap order-api di atas 850MB" }

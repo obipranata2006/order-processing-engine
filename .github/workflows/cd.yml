@@ -1,0 +1,23 @@
+name: CD
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan webhook dummy
+        run: echo "http://localhost/dummy" > monitoring/discord_webhook.txt
+      - name: Build dan jalankan
+        run: docker compose -f deployments/docker-compose.yml up -d --build postgres redis api worker
+      - name: Healthcheck
+        run: curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3000/healthz/ready
+      - name: Migrasi database
+        run: docker compose -f deployments/docker-compose.yml exec -T api npm run db:migrate
+      - name: Log jika gagal
+        if: failure()
+        run: docker compose -f deployments/docker-compose.yml logs
