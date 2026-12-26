@@ -3,7 +3,7 @@
 | Identitas | |
 |---|---|
 | Nama | Obi Pranata |
-| NIM | [42430003] |
+| NIM | 42430003 |
 | Universitas | Undiknas |
 | Mata Kuliah | DevOps, Pertemuan 14 (Praktikum Individu) |
 | GitHub | [obipranata2006](https://github.com/obipranata2006) |
