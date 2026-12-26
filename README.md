@@ -14,14 +14,18 @@ Praktikum DevOps Pertemuan 14: integrasi pipeline CI, DevSecOps, Docker Compose,
 
 | Folder | Isi |
 |---|---|
-| `backend/` | API Express, worker, dan unit/integration test |
-| `frontend/` | Dashboard SPA (Vite) |
+| `backend/` | API Express, worker BullMQ, dan test |
+| `frontend/` | Dashboard SPA (Vite, disajikan Nginx) |
 | `deployments/` | `docker-compose.yml` |
-| `monitoring/` | Konfigurasi Prometheus, Alertmanager, Grafana |
-| `.github/workflows/` | CI Gate dan DevSecOps Gate |
+| `monitoring/` | Prometheus, Alertmanager, Grafana |
+| `.github/workflows/` | CI, DevSecOps, CD |
 | `docs/evidence/` | Bukti pengujian |
 
+Panduan operasional ada di [RUNBOOK.md](RUNBOOK.md).
+
 ## Menjalankan
+
+Simpan URL webhook Discord di `monitoring/discord_webhook.txt` (tidak ikut Git), lalu:
 
 ```bash
 docker compose -f deployments/docker-compose.yml up -d --build
@@ -30,6 +34,7 @@ curl -i http://localhost:3000/healthz/ready
 
 | Layanan | Alamat |
 |---|---|
+| Frontend | http://localhost:8080 |
 | API | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | Alertmanager | http://localhost:9093 |
@@ -37,55 +42,38 @@ curl -i http://localhost:3000/healthz/ready
 
 ## Pipeline
 
-- **CI Gate**: menjalankan `npm run test:coverage` pada PR dan push ke `main`.
-- **DevSecOps Gate**: pemindaian rahasia dengan Gitleaks dan `npm audit` pada PR (hasil audit belum memblokir merge).
-- **Rilis**: tag `v1.0.0` (awal) dan `v1.1.0`.
+- **CI Gate:** test dan coverage pada PR dan push ke `main`.
+- **DevSecOps Gate:** Gitleaks dan `npm audit` pada PR (hasil audit belum memblokir merge).
+- **CD:** pada tag `v*.*.*` atau manual, menjalankan stack di runner GitHub, healthcheck, dan migrasi.
 
 ## Bukti Pengujian
 
 ### 1. Pipeline Hijau
-
 ![Pipeline hijau](docs/evidence/01-pipeline-green.png)
 
-Pull Request #1, *ci(workflows): add CI and DevSecOps gates for flash sale PR*, menggabungkan cabang `feat/flash-sale-readiness` ke `main`. Kedua pemeriksaan lulus dan tidak ada konflik:
-
-- `CI Gate / backend-ci` selesai dalam 13 detik. Job ini memasang dependensi lalu menjalankan test beserta coverage.
-- `DevSecOps Gate / secrets-and-deps` selesai dalam 10 detik. Job ini memindai kebocoran rahasia dan mengaudit dependensi.
-
-Pemeriksaan otomatis ini membantu mencegah kode bermasalah masuk ke `main`.
+Pull Request #1 dari `feat/flash-sale-readiness` ke `main` lulus CI Gate (13 detik) dan DevSecOps Gate (10 detik) tanpa konflik.
 
 ### 2. Target Prometheus UP
-
 ![Prometheus targets](docs/evidence/02-prometheus-up.png)
 
-Halaman *Target health* menunjukkan dua target aktif (1/1 up):
+Prometheus mengambil metrik setiap 5 detik dari `order-api`, `cadvisor` (metrik container), `node-exporter` (metrik host), dan `prometheus`.
 
-- `order-api` di `http://order-api:3000/metrics`, yaitu metrik aplikasi.
-- `prometheus` di `http://localhost:9090/metrics`, yaitu metrik Prometheus sendiri.
-
-Status UP berarti Prometheus berhasil mengambil metrik dari target, dengan interval 5 detik.
-
-### 3. Grafik Lonjakan di Grafana
-
+### 3. Lonjakan Beban di Grafana
 ![Grafana spike](docs/evidence/03-grafana-spike.png)
 
-Grafana Explore dengan sumber data Prometheus menampilkan metrik `order-api`. Nilai dasarnya sekitar 0,005, lalu naik ke sekitar 0,033 (sekitar pukul 09.44) dan memuncak di sekitar 0,08 (sekitar pukul 09.46), kemudian kembali ke nilai dasar. Lonjakan ini menunjukkan perubahan beban pada API dapat terpantau.
+Dashboard **Order Engine** saat uji beban sekitar pukul 10.49: CPU naik dari mendekati 0 ke sekitar 100%, RPS ke sekitar 1.000, dan Memory Heap dari sekitar 20 MB ke puncak sekitar 108 MB. Celah grafik pukul 10.41-10.43 adalah saat `api` dimatikan untuk uji alert.
 
-### 4. Alert FIRING
-
+### 4. Alert FIRING di Discord
 ![Alert firing](docs/evidence/04-alert-firing.png)
 
-Halaman *Alerts* Prometheus menunjukkan alert `OrderApiDown` pada grup `order-engine-alerts` berstatus FIRING. Aturannya `up{job="order-api"} == 0` selama 10 detik dengan tingkat `critical`, artinya Prometheus tidak dapat menjangkau `order-api`. Langkah pemeriksaan awal:
+Alertmanager mengirim `[FIRING:1] ApiServiceDown` (severity `critical`) ke server Discord pribadi pukul 10.42.
 
-```bash
-docker compose -f deployments/docker-compose.yml ps
-docker compose -f deployments/docker-compose.yml logs order-api
-```
+## Hasil Rollback
 
-## Belum Tersedia
+Rollback `api`, `worker`, dan `frontend` ke `1.0.0` selesai dalam **2 detik** (batas 3 menit), tanpa menghapus volume PostgreSQL.
 
-- Workflow CD (`cd.yml`), Terraform, dan Ansible
-- `RUNBOOK.md` beserta data MTTD/MTTR
-- Service worker dan frontend di Docker Compose
-- Target `cadvisor` dan `node-exporter`
-- Notifikasi alert ke Discord/Telegram
+## Keterbatasan
+
+- Terraform dan Ansible belum disertakan.
+- CD belum melakukan deploy melalui SSH ke server.
+- Uji beban memakai GET, belum `POST /api/v1/orders`.

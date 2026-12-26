@@ -1,0 +1,63 @@
+{
+ "uid": "order-engine",
+ "title": "Order Engine",
+ "schemaVersion": 39,
+ "refresh": "5s",
+ "time": {
+  "from": "now-15m",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "CPU %",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "expr": "rate(ope_process_cpu_seconds_total{job=\"order-api\"}[1m])*100",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Memory Heap (byte)",
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "expr": "ope_nodejs_heap_size_used_bytes{job=\"order-api\"}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "RPS",
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(ope_http_request_duration_seconds_count{job=\"order-api\"}[1m]))",
+     "refId": "A"
+    }
+   ]
+  }
+ ]
+}
